@@ -187,7 +187,9 @@ public sealed class RunMemory
         {
             _otherObjective = null;
             if (o.Objective is null) (o.Objective, o.ObjectiveProgress) = (kept.Kind, kept.Progress);
+            else o.ObjectiveProgress = Math.Max(kept.Progress, o.ObjectiveProgress);
             o.ObjectiveDone |= kept.Done;
+            if (o.ObjectiveDone) o.ObjectiveProgress = R.GameData.Target(kept.Kind);
             _objective = (kept.Kind, o.ObjectiveProgress, o.ObjectiveDone);
             return;
         }

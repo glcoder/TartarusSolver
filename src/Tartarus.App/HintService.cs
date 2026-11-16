@@ -87,7 +87,7 @@ public sealed class HintService : IDisposable
         Policy = ValueNet.FindPolicy() is { } policy ? ValueNet.Load(policy) : null;
         // The chests shown as runs end with them, not as the playouts got them (models/solver/chests.txt).
         Chests = ChestCalibration.Load();
-        _search = new MonteCarloSearch(_engine, weights) { Threads = Math.Max(2, Environment.ProcessorCount / 2), Net = Net, Policy = Policy };
+        _search = new MonteCarloSearch(_engine, weights) { Threads = Math.Clamp(Environment.ProcessorCount / 2, 2, 8), Net = Net, Policy = Policy };
     }
 
     /// <summary>

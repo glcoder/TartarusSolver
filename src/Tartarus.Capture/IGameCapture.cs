@@ -16,6 +16,9 @@ public interface IGameCapture : IDisposable
     /// <summary>Raised when the captured window closes, on no particular thread.</summary>
     event Action? Closed;
 
+    /// <summary>Raised when the capture callback itself fails, on no particular thread.</summary>
+    event Action<Exception>? Faulted;
+
     /// <summary>What's unusual about the frames, each thing once; raised on the thread that grabs them.</summary>
     event Action<string>? Note;
 

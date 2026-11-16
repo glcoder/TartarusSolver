@@ -39,6 +39,7 @@ public sealed class ScreenCopyCapture : IGameCapture
     public bool CropToClient { get; set; } = true;
     public PixelRect LastBounds { get; private set; }
     public event Action? Closed;
+    public event Action<Exception>? Faulted { add { } remove { } }
     public event Action<string>? Note;
 
     /// <summary>Another window stood over the game at the last grab: no frame came of it.</summary>

@@ -110,40 +110,64 @@ public sealed unsafe class WindowCapture : IGameCapture
     /// <summary>Raised (on a capture thread) when the captured window closes.</summary>
     public event Action? Closed;
 
+    /// <summary>Raised on the frame-arrival thread when Windows or the graphics driver rejects a frame.</summary>
+    public event Action<Exception>? Faulted;
+
     private void OnFrameArrived(Direct3D11CaptureFramePool pool, object _)
     {
-        var frame = pool.TryGetNextFrame();
-        if (frame == null) return;
+        Direct3D11CaptureFrame? frame = null;
+        try
+        {
+            frame = pool.TryGetNextFrame();
+            if (frame == null) return;
         // Windows calls this holding the Direct3D device's lock, and Grab, holding ours, waits on that one for its
         // copy: waiting here for ours would deadlock the two for good (a player's AMD card, the window frozen at the
         // first scan). A frame that comes during a Grab is dropped instead; the next one does.
-        if (!Monitor.TryEnter(_lock))
-        {
-            frame.Dispose();
-            return;
-        }
-        try
-        {
-            if (_disposed)
+            if (!Monitor.TryEnter(_lock))
             {
                 frame.Dispose();
                 return;
             }
-            _latest?.Dispose();
-            _latest = frame;
-            _latestAt = DateTimeOffset.Now;
-            FrameCount++;
-            var size = frame.ContentSize;
-            if (size.Width != _poolSize.Width || size.Height != _poolSize.Height)
+            try
             {
-                // The window was resized: new buffers of the new size. The frame in hand stays readable.
-                _poolSize = size;
-                pool.Recreate(_winrtDevice, Format, 2, size);
+                if (_disposed)
+                {
+                    frame.Dispose();
+                    return;
+                }
+                _latest?.Dispose();
+                _latest = frame;
+                _latestAt = DateTimeOffset.Now;
+                FrameCount++;
+                var size = frame.ContentSize;
+                if (size.Width != _poolSize.Width || size.Height != _poolSize.Height)
+                {
+                    // The window was resized: new buffers of the new size. The frame in hand stays readable.
+                    _poolSize = size;
+                    pool.Recreate(_winrtDevice, Format, 2, size);
+                }
+                frame = null; // It is now owned by _latest.
+            }
+            catch
+            {
+                // Recreate can fail after the frame became _latest. Do not leave Grab with a disposed frame.
+                if (ReferenceEquals(_latest, frame)) _latest = null;
+                frame?.Dispose();
+                frame = null;
+                throw;
+            }
+            finally
+            {
+                Monitor.Exit(_lock);
             }
         }
-        finally
+        catch (Exception ex)
         {
-            Monitor.Exit(_lock);
+            frame?.Dispose();
+            if (!_disposed)
+                try { Faulted?.Invoke(ex); }
+                // A subscriber must not turn a graphics callback fault into an unhandled process exception.
+                catch { }
         }
     }
 

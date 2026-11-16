@@ -2,9 +2,9 @@ namespace Tartarus.Vision;
 
 /// <summary>
 /// One folder's files put over another's, all or none as far as copying goes: every file is first copied beside its
-/// place (name + ".new"), and only when all of them are there do they take their places, by renames. A copy that fails
-/// (an antivirus holding a file, a full disk) leaves the target as it was. An update copied file by file straight over
-/// the install could stop half way, old and new files mixed (2026-11-11 review). Files only the target has stay.
+/// place (name + ".new"), and only when all of them are there do they take their places. Replaced files are kept beside
+/// their places until every replacement succeeds, so an interrupted install is restored instead of leaving versions mixed.
+/// Files only the target has stay.
 /// </summary>
 public static class FolderCopy
 {
@@ -13,25 +13,56 @@ public static class FolderCopy
     /// <param name="tries">Tries per file: an antivirus may hold a fresh file a moment.</param>
     public static void Over(string from, string to, int tries = 20, int waitMs = 500)
     {
-        var staged = new List<(string New, string Place)>();
+        var staged = new List<PlannedFile>();
         try
         {
             foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
             {
                 string place = Path.Combine(to, Path.GetRelativePath(from, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(place)!);
-                Retry(() => File.Copy(file, place + Staged, overwrite: true), tries, waitMs);
-                staged.Add((place + Staged, place));
+                string copy = place + Staged;
+                Retry(() => File.Copy(file, copy, overwrite: true), tries, waitMs);
+                staged.Add(new PlannedFile(copy, place, place + ".old-" + Guid.NewGuid().ToString("N")));
+            }
+            foreach (var file in staged)
+            {
+                file.HadPlace = File.Exists(file.Place);
+                if (file.HadPlace) Retry(() => File.Replace(file.New, file.Place, file.Backup, ignoreMetadataErrors: true), tries, waitMs);
+                else Retry(() => File.Move(file.New, file.Place), tries, waitMs);
+                file.Installed = true;
             }
         }
         catch
         {
-            foreach (var (copy, _) in staged)
-                try { File.Delete(copy); }
+            foreach (var file in staged.AsEnumerable().Reverse())
+            {
+                try
+                {
+                    if (file.Installed && file.HadPlace) Retry(() => File.Move(file.Backup, file.Place, overwrite: true), tries, waitMs);
+                    else if (file.Installed) Retry(() => File.Delete(file.Place), tries, waitMs);
+                }
+                // Preserve an old backup that Windows still holds: it is safer than deleting the last known-good file.
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                TryDelete(file.New);
+            }
             throw;
         }
-        foreach (var (copy, place) in staged) Retry(() => File.Move(copy, place, overwrite: true), tries, waitMs);
+        foreach (var file in staged) TryDelete(file.Backup);
+    }
+
+    private sealed class PlannedFile(string @new, string place, string backup)
+    {
+        public string New { get; } = @new;
+        public string Place { get; } = place;
+        public string Backup { get; } = backup;
+        public bool HadPlace { get; set; }
+        public bool Installed { get; set; }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>The Visual C++ runtime files a "-full" release carries (tools/package.py): Windows's own, the same in every version.</summary>

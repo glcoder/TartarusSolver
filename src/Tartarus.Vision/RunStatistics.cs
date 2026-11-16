@@ -58,7 +58,6 @@ public sealed class RunStatistics
         Seconds += Math.Max(0, (end - run.Start).TotalSeconds);
         Counted.Add(run.Start);
         Counted.Add(end);
-        if (Counted.Count > 200) Counted.RemoveRange(0, Counted.Count - 200);
         Save();
         return true;
     }

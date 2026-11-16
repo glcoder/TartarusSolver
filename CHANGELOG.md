@@ -4,6 +4,10 @@ The version is in `Directory.Build.props` (`<Version>`), shown in the app's wind
 number goes up with every build handed out with fixes or changed behaviour, the middle one with a bigger set of new
 things.
 
+## 0.8.7 — 2026-11-17
+
+- Capture callback failures now restart the capture safely; updates roll back files if installation is interrupted, Objective progress and run statistics no longer regress, and search workers are capped on high-core PCs.
+
 ## 0.8.6 — 2026-11-14
 
 - Slow PCs: the reading that confirms a Sandbox comes right after the first, without the rest a slow scan takes (a hint waited about twice a scan's time longer: on a player's laptop most moves were made before it showed). Every other scan still rests, so the game keeps its share.

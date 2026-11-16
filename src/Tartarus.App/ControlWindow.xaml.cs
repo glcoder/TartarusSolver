@@ -561,6 +561,7 @@ public partial class ControlWindow : Window, IHintSink
                 Log($"Window \"{w.Title}\" closed");
                 StopCapture();
             });
+            capture.Faulted += ex => Dispatcher.BeginInvoke(() => CaptureFaulted(capture, ex));
             _capture = capture;
             (_captureFails, _captureFailure, _captureNextTry) = (0, null, default);
             _target = w;
@@ -611,6 +612,32 @@ public partial class ControlWindow : Window, IHintSink
         CaptureButton.Content = Strings.Main_Capture;
         CaptureStatus.Text = Strings.Status_NotCapturing;
         if (hideOverlay && _overlay.IsVisible) _overlay.Hide();
+    }
+
+    /// <summary>A Windows.Graphics.Capture callback failed outside a scan; replace that capture on the UI thread.</summary>
+    private void CaptureFaulted(IGameCapture capture, Exception ex)
+    {
+        if (_capture != capture) return;
+        if (capture is not WindowCapture)
+        {
+            Log("Capture callback failed: " + ex.Message);
+            StopCapture(hideOverlay: false);
+            return;
+        }
+        if (WindowCapture.IsDeviceLost(ex))
+        {
+            Log($"Capture: the graphics device was lost (reason {(capture as WindowCapture)?.RemovedReason}), capturing again ({ex.Message.Trim()})");
+            if (++_lostWithoutFrame >= LossesForScreenCopy && !_screenCopy)
+            {
+                Log($"Capture: {_lostWithoutFrame} times lost with no frame between. A copy of the screen from now on.");
+                _screenCopy = true;
+            }
+        }
+        else Log("Capture callback failed: " + ex.Message);
+
+        var target = _target;
+        StopCapture(hideOverlay: false);
+        if (target is { } w && Win32Windows.Exists(w.Hwnd)) StartCapture(w, keepOverlay: true);
     }
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => RefreshWindowList();

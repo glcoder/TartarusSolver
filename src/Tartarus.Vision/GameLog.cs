@@ -438,7 +438,11 @@ public sealed class GameLogWatcher : IDisposable
         try
         {
             var info = new FileInfo(_path);
-            if (info.Length < _position) (_position, _partial) = (0, ""); // a new log
+            if (info.Length < _position)
+            {
+                (_position, _partial) = (0, ""); // a new log
+                _decoder.Reset();
+            }
             if (info.Length == _position) return;
             using var stream = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             stream.Seek(_position, SeekOrigin.Begin);

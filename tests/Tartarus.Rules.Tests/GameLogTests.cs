@@ -350,6 +350,10 @@ public class GameLogTests
         var unread = new Observation();
         memory.Objective(unread);
         Assert.Equal((ObjectiveKind.BehindCellDoors, true), (unread.Objective, unread.ObjectiveDone));
+        // A weak OCR read of the same Objective must not undo progress already used for a hint.
+        var lowerProgress = new Observation { Objective = ObjectiveKind.BehindCellDoors, ObjectiveProgress = 3 };
+        memory.Objective(lowerProgress);
+        Assert.Equal((ObjectiveKind.BehindCellDoors, 10, true), (lowerProgress.Objective, lowerProgress.ObjectiveProgress, lowerProgress.ObjectiveDone));
         // Read so again and again, it is the run's (the first one was the misread).
         for (int i = 0; i < RunMemory.ChangeAfter; i++)
         {

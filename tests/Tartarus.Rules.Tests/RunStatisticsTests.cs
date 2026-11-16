@@ -21,6 +21,15 @@ public class RunStatisticsTests
             var again = RunStatistics.Load(dir);
             Assert.Equal((1, 7), (again.Runs, again.Chromatic));
             Assert.False(again.Add(new LoggedRun { Start = start, End = end, Finished = true, FromStart = true, Chromatic = 7 }));
+
+            // The game log is replayed after every restart. Keep every identity since Reset, not just the latest 100 runs.
+            for (int i = 1; i <= 100; i++)
+            {
+                var later = end.AddMinutes(i * 10);
+                Assert.True(again.Add(new LoggedRun { Start = later, End = later.AddMinutes(5), Finished = true, FromStart = true }));
+            }
+            var afterManyRuns = RunStatistics.Load(dir);
+            Assert.False(afterManyRuns.Add(new LoggedRun { Start = start, End = end, Finished = true, FromStart = true, Chromatic = 7 }));
         }
         finally
         {
