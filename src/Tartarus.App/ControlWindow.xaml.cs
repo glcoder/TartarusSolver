@@ -553,7 +553,11 @@ public partial class ControlWindow : Window, IHintSink
             // Off the UI thread: on a Windows Insider build (28000) the capture item's Closed event never got subscribed
             // to from it, and the window stood still at every start (2026-10-30, a player's hang reports).
             bool byScreenCopy = _screenCopy || _settings.ScreenCopy;
-            IGameCapture capture = await Task.Run<IGameCapture>(() => byScreenCopy ? new ScreenCopyCapture(w.Hwnd) : new WindowCapture(w.Hwnd));
+            // Windows 10 can't turn off the yellow border of Windows.Graphics.Capture (IsBorderRequired takes build 20348):
+            // there the game is cut out of the monitor's picture by Desktop Duplication, which has no border.
+            bool byDuplication = !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348);
+            IGameCapture capture = await Task.Run<IGameCapture>(() => byScreenCopy ? new ScreenCopyCapture(w.Hwnd)
+                : byDuplication ? new DesktopDuplicationCapture(w.Hwnd) : new WindowCapture(w.Hwnd));
             capture.Note += AppLog.Write;
             capture.Closed += () => Dispatcher.BeginInvoke(() =>
             {
@@ -569,12 +573,12 @@ public partial class ControlWindow : Window, IHintSink
             _copyCovered = false;
             CaptureStatus.Text = byScreenCopy ? Strings.Status_ScreenCopyOn : Loc.F(Strings.Status_Capturing, w);
             Log($"Capturing window \"{w.Title}\" ({w.Process}){(byScreenCopy ? " by screen copy" : "")}, {Win32Windows.VisibleBounds(w.Hwnd)}");
-            if (capture is ScreenCopyCapture copy) LeaveOutOfCopies(copy);
+            if (capture is IScreenCapture copy) LeaveOutOfCopies(copy);
             // The log of the very install that's running, from its executable's path.
             if (Win32Windows.ImagePath(w.Pid) is { } exe) StartGameLog(exe);
             CheckGameLanguage();
         }
-        catch (Exception ex) when (!_screenCopy && (WindowCapture.IsUnsupported(ex) || WindowCapture.IsRefused(ex) && ++_captureRefusals >= RefusalsForScreenCopy))
+        catch (Exception ex) when (!_screenCopy && (DesktopDuplicationCapture.IsUnsupported(ex) || WindowCapture.IsUnsupported(ex) || WindowCapture.IsRefused(ex) && ++_captureRefusals >= RefusalsForScreenCopy))
         {
             Log($"Could not start capturing \"{w.Title}\": {ex.Message} A copy of the screen from now on.");
             _screenCopy = true;
@@ -605,7 +609,7 @@ public partial class ControlWindow : Window, IHintSink
     private void StopCapture(bool hideOverlay = true)
     {
         // Off the UI thread too: closing the capture once hung in Windows' code (2026-10-30, Sentry, an Insider build).
-        if (_capture is ScreenCopyCapture) BackInCaptures();
+        if (_capture is IScreenCapture) BackInCaptures();
         if (_capture is { } old) Task.Run(old.Dispose);
         _capture = null;
         _target = null;
@@ -708,7 +712,7 @@ public partial class ControlWindow : Window, IHintSink
     /// This window and the overlay out of the screen copies where Windows can do that (2004 and later): the game behind them is
     /// read. Before that the overlay blinks for each copy, and this window has to be off the game.
     /// </summary>
-    private void LeaveOutOfCopies(ScreenCopyCapture copy)
+    private void LeaveOutOfCopies(IScreenCapture copy)
     {
         bool can = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
         IntPtr me = new System.Windows.Interop.WindowInteropHelper(this).Handle;
@@ -789,7 +793,7 @@ public partial class ControlWindow : Window, IHintSink
         var capture = _capture;
         Frame? frame;
         try { frame = await Task.Run(() => capture.Grab(_pixels)); }
-        catch (Exception ex) when (capture is ScreenCopyCapture)
+        catch (Exception ex) when (capture is ScreenCopyCapture || capture is DesktopDuplicationCapture && !WindowCapture.IsDeviceLost(ex))
         {
             ScanStatus.Text = "Screen copy failed: " + ex.Message;
             Log("Screen copy failed: " + ex.Message);
@@ -814,7 +818,7 @@ public partial class ControlWindow : Window, IHintSink
             return false;
         }
         if (capture != _capture) return false;
-        if (capture is ScreenCopyCapture { Covered: var covered } && covered != _copyCovered)
+        if (capture is IScreenCapture { Covered: var covered } && covered != _copyCovered)
         {
             _copyCovered = covered;
             CaptureStatus.Text = covered ? Strings.Status_ScreenCopyCovered : Strings.Status_ScreenCopyOn;
