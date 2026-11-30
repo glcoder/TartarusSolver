@@ -2,7 +2,10 @@ using Tartarus.Vision;
 
 namespace Tartarus.Capture;
 
-/// <summary>A way of getting the game's picture: <see cref="WindowCapture"/>, or where Windows refuses that, <see cref="ScreenCopyCapture"/>.</summary>
+/// <summary>
+/// A way of getting the game's picture: <see cref="WindowCapture"/> (Windows 11), <see cref="DesktopDuplicationCapture"/> (Windows 10,
+/// no yellow border), or where Windows refuses those, <see cref="ScreenCopyCapture"/>.
+/// </summary>
 public interface IGameCapture : IDisposable
 {
     IntPtr Hwnd { get; }

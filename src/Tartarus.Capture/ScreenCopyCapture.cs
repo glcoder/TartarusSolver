@@ -12,7 +12,7 @@ namespace Tartarus.Capture;
 /// 2026-11-04): the app leaves it out of captures, or where Windows can't (before 10 2004) has it cloaked for each copy. The
 /// cursor doesn't come along (no CAPTUREBLT).
 /// </summary>
-public sealed class ScreenCopyCapture : IGameCapture
+public sealed class ScreenCopyCapture : IScreenCapture
 {
     private const uint SRCCOPY = 0x00CC0020;
     private const uint DIB_RGB_COLORS = 0;
